@@ -20,28 +20,40 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
 // 🎯 API Endpoint cho Chatbot
+// 🎯 API Endpoint cho Chatbot (Đã bật Streaming)
 app.post("/api/chat", async (req, res) => {
   // 1. Nhận câu hỏi từ Frontend
   const userQuestion = req.body.question;
 
   if (!userQuestion) {
-    return res.status(400).json({ error: "Câu hỏi không được để trống." });
+    return res.status(400).end(); // Trả về lỗi 400 và kết thúc
   }
 
   try {
     const modelName = "gemini-2.5-flash";
 
-    // 2. GỌI API GEMINI
-    const response = await ai.models.generateContent({
+    // 2. GỌI API GEMINI VÀ YÊU CẦU STREAM
+    const stream = await ai.models.generateContentStream({
       model: modelName,
       contents: userQuestion,
     });
 
-    // 3. Gửi lại kết quả cho Frontend
-    res.json({ answer: response.text });
+    // 3. THIẾT LẬP HEADER CHO STREAMING
+    // Chúng ta gửi dữ liệu dưới dạng văn bản thuần (plain text) theo từng chunk
+    res.setHeader("Content-Type", "text/plain");
+
+    // 4. LẶP QUA STREAM VÀ GỬI TỪNG CHUNK VỀ FRONTEND
+    for await (const chunk of stream) {
+      // Sử dụng res.write() để gửi từng đoạn văn bản
+      res.write(chunk.text);
+    }
+
+    // 5. KẾT THÚC KẾT NỐI
+    res.end();
   } catch (error) {
     console.error("Lỗi khi gọi API Gemini:", error);
-    res.status(500).json({ error: "Lỗi server khi giao tiếp với Gemini API." });
+    // Trả về lỗi 500 nếu có sự cố
+    res.status(500).end("Lỗi server khi giao tiếp với Gemini API.");
   }
 });
 
